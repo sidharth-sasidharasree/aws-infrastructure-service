@@ -1,0 +1,54 @@
+name: Bootstrap AWS CDK Stacks
+ 
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Environment"
+        required: true
+        type: choice
+        options:
+          - dev  
+                                               
+permissions:
+  id-token: write 
+  contents: read 
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest 
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build with Maven
+        run: mvn clean install
+ 
+      - name: Install AWS CDK CLI
+        run: npm install -g aws-cdk
+ 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          audience: sts.amazonaws.com
+          aws-region: eu-west-1
+          role-to-assume: arn:aws:iam::xxxxxxxxxxxxx:role/GHOIDC-${{ github.event.repository.name }}
+
+      - name: Bootstrap CDK Environment for EU-West-1
+        run: cdk bootstrap --app "mvn exec:java -Dexec.mainClass=com.aws.infra.cdk.MainApp -Dexec.args='${{ github.event.inputs.env }}'"
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          audience: sts.amazonaws.com
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::318265007395:role/GHOIDC-${{ github.event.repository.name }}
+
+      - name: Bootstrap CDK Environment for EU-East-1
+        run: cdk bootstrap --app "mvn exec:java -Dexec.mainClass=com.aws.infra.cdk.MainApp -Dexec.args='${{ github.event.inputs.env }}'"

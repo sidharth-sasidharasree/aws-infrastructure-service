@@ -1,0 +1,173 @@
+envName: dev # Development
+region: eu-west-1 # Ireland
+globalRegion: us-east-1 # Virginia
+account: 32234XXXXX # AWS-Account
+
+tags:
+  project: AWS-CDK
+  environment: dev
+
+activeStacks:
+  - name: networking
+  - name: ui
+    dependsOn: [networking]
+  - name: ecr
+  - name: ecsCluster
+    dependsOn: [networking,ecr]
+  - name: microservice
+    dependsOn: [networking,ecr,ecsCluster]
+  - name: parameter
+    dependsOn: []
+  - name: aurora
+    dependsOn: [networking]
+
+networking:
+  vpc:
+    id: vpc-0xxxxxyyyyyyy
+    name: DEV-VPC
+    cidr: 10.xx.yy.zz/24
+    subnets:
+      - id: subnet-006vvvvvvvvvvvvvv
+        type: PUBLIC
+      - id: subnet-056zzzzzzzzzzzzzz
+        type: PUBLIC
+      - id: subnet-05ctttttttttttttt
+        type: PUBLIC
+      - id: subnet-069bbbbbbbbbbbbbb
+        type: PRIVATE_WITH_EGRESS
+      - id: subnet-02e84a363b568be65
+        type: PRIVATE_WITH_EGRESS
+      - id: subnet-02d2fe2xxxxxxxxxx
+        type: PRIVATE_WITH_EGRESS
+    dbSubnetGroup:
+      name: dev-cdk-db-subnet-group
+      description: Subnet group for managing database
+  route53:
+    name: dev.cdk.aws.infra.com
+    description: Public hosted zone for cdk Dev environment
+    removalPolicy: RETAIN
+  alb:
+    name: dev-cdk-alb
+    domainName: dev.cdk.aws.infra.com
+    record: be
+    listener:
+      port: 443
+      fixedResponse: 404
+      contentType: text/html
+      messageBody: "<html><body><h1>Page Not Found</h1></body></html>"
+    certificate:
+      name: be-dev-cdk-certificate
+      validationMethod: DNS
+    targetGroups:
+      - name: ecs-dev-cdk-services
+        type: INSTANCE
+        protocol: HTTP
+        port: 80
+        listenerPath: /api/test
+        priority: 1
+
+storage:
+  s3:
+    - name: dev-cdk-ui.infra.com
+      encryption: KMS_MANAGED
+      versioned: false
+      removalPolicy: DESTROY
+      autoDelete: true
+      websiteConfiguration:
+        indexDocument: index.html
+        errorDocument: error.html
+      publicAccessBlockConfiguration:
+        restrictPublicAccessBuckets: true
+        blockPublicAcls: true
+        blockPublicPolicy: true
+        ignorePublicAcls: true
+
+database:
+  aurora:
+    name: cdk-aurora-dev-db-cluster
+    engine: aurora-postgresql
+    username: admin123
+    password: admin321213123213
+    dataApi: TRUE
+    deletionProtection: FALSE
+    performanceInsights: TRUE
+    encrypted: TRUE
+    instances:
+      writer:
+        instanceType: MEDIUM
+        instanceClass: BURSTABLE3
+      readers:
+        - instanceType: MEDIUM
+          instanceClass: BURSTABLE3
+
+compute:
+  ecr:
+    - name: dev-cdk-services
+      tagMutable: IMMUTABLE
+      encryption: KMS
+      removalPolicy: DESTROY
+      lifeCyclePolicy:
+        maxImageCount: 5
+        rulePriority: 1
+        description: Retain only the latest 5 images
+  ecs:
+    cluster:
+      name: DEV-cdk-CLUSTER
+      containerInsights: ENHANCED
+
+ui:
+  webAcl:
+    name: aws-web-acl
+    metricName: aws-web-acl-metric
+    cloudwatchMetricsEnabled: true
+    sampledRequestsEnabled: true
+    scope: CLOUDFRONT
+    description: Web Acl for aws
+  cloudfront:
+    - domainName: ui.dev.cdk.aws.domain.com
+      hostedDomain: dev.cdk.aws.domain.com
+      description: CDN for cdk
+      record: ui
+      viewerProtocol: REDIRECT_TO_HTTPS
+      certificate:
+        name: ui-dev-cdk-certificate
+        domainName: "*.dev.cdk.aws.domain.com"
+        validationMethod: DNS
+      s3Bucket:
+        name: dev-cdk-ui.domain.com
+        encryption: S3_MANAGED
+        versioned: false
+        removalPolicy: DESTROY
+        autoDelete: true
+        websiteConfiguration:
+         indexDocument: index.html
+         errorDocument: error.html
+        publicAccessBlockConfiguration:
+         restrictPublicAccessBuckets: true
+         blockPublicAcls: true
+         blockPublicPolicy: true
+         ignorePublicAcls: true
+
+parameter:
+  - name: test
+    value: testValue
+    tier: STANDARD
+    isSecure: false
+    description: This is a test parameter
+
+microservice:
+  - name: aws-cdk-services
+    cluster: DEV-cdk-CLUSTER
+    assignPublicIp: false
+    desiredCount: 0
+    listenerPort: 80
+    publicLoadBalancer: false
+    ecrRepo: dev-cdk-services
+    cpu: 512
+    memory: 1024
+    logGroup:
+      name: dev-cdk-services
+      retention: ONE_WEEK
+      removalPolicy: DESTROY
+
+

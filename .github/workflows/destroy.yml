@@ -1,0 +1,47 @@
+name: Destroy AWS CDK Stacks !
+ 
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Environment"
+        required: true
+        type: choice
+        options:
+          - dev  
+                                               
+permissions:
+  id-token: write 
+  contents: read 
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest 
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+ 
+      - name: Install AWS CDK CLI
+        run: npm install -g aws-cdk
+ 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          audience: sts.amazonaws.com
+          aws-region: eu-west-1
+          role-to-assume: arn:aws:iam::xxxxxxxxxxx:role/GHOIDC-${{ github.event.repository.name }}
+          
+      - name: Build with Maven
+        run: mvn clean install
+
+      - name: CDK Diff
+        run: cdk diff --app "mvn exec:java -Dexec.mainClass=com.aws.infra.cdk.MainApp -Dexec.args='${{ github.event.inputs.env }}'" --all
+ 
+      - name: Destroy all Stacks
+        run: cdk destroy --force --app "mvn exec:java -Dexec.mainClass=com.aws.infra.cdk.MainApp -Dexec.args='${{ github.event.inputs.env }}'" --all
